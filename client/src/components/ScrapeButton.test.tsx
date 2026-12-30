@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ScrapeButton from './ScrapeButton';
 import { vi, describe, it, expect, beforeEach, afterEach, type Mock } from 'vitest';
 import { AuthContext } from '../contexts/AuthContext';
-import { ApiError } from '../api/client';
+import { ApiError } from '../api/client.js';
 import type { PermissionName } from '../types/role';
 
 const mockAuthContext = {

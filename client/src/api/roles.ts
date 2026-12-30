@@ -2,6 +2,7 @@ import { z } from 'zod';
 import apiClient from './core';
 import type { RoleWithPermissions, Permission, PermissionCategoryLabel } from '../types/role';
 import { RoleWithPermissionsSchema, PermissionSchema, PermissionCategoryLabelSchema } from '../schemas/role';
+import type { ApiResponse } from '../types/index.js';
 
 /**
  * Validates API response data using Zod schemas
@@ -25,25 +26,22 @@ function validateResponse<T>(schema: z.ZodSchema<T>, data: unknown, context: str
   }
 }
 
-/** Server envelope: the payload is validated by Zod, so it stays `unknown` until then. */
-type DataEnvelope = { data: unknown };
-
 export const rolesApi = {
   // List all roles
   getAll: (): Promise<RoleWithPermissions[]> =>
-    apiClient.get<DataEnvelope>('/roles').then((r) => 
+    apiClient.get<ApiResponse<unknown>>('/roles').then((r) => 
       validateResponse(z.array(RoleWithPermissionsSchema), r.data, 'GET /roles')
     ),
 
   // Create a role
   create: (data: { name: string; description?: string }): Promise<RoleWithPermissions> =>
-    apiClient.post<DataEnvelope>('/roles', data).then((r) => 
+    apiClient.post<ApiResponse<unknown>>('/roles', data).then((r) => 
       validateResponse(RoleWithPermissionsSchema, r.data, 'POST /roles')
     ),
 
   // Update a role
   update: (id: number, data: { name?: string; description?: string }): Promise<RoleWithPermissions> =>
-    apiClient.put<DataEnvelope>(`/roles/${id}`, data).then((r) => 
+    apiClient.put<ApiResponse<unknown>>(`/roles/${id}`, data).then((r) => 
       validateResponse(RoleWithPermissionsSchema, r.data, `PUT /roles/${id}`)
     ),
 
@@ -53,19 +51,19 @@ export const rolesApi = {
 
   // Set permissions for a role
   setPermissions: (id: number, permissionIds: number[]): Promise<RoleWithPermissions> =>
-    apiClient.put<DataEnvelope>(`/roles/${id}/permissions`, { permission_ids: permissionIds }).then((r) => 
+    apiClient.put<ApiResponse<unknown>>(`/roles/${id}/permissions`, { permission_ids: permissionIds }).then((r) => 
       validateResponse(RoleWithPermissionsSchema, r.data, `PUT /roles/${id}/permissions`)
     ),
 
   // List all available permissions
   getAllPermissions: (): Promise<Permission[]> =>
-    apiClient.get<DataEnvelope>('/roles/permissions').then((r) => 
+    apiClient.get<ApiResponse<unknown>>('/roles/permissions').then((r) => 
       validateResponse(z.array(PermissionSchema), r.data, 'GET /roles/permissions')
     ),
 
   // List all permission category labels
   getPermissionCategoryLabels: (): Promise<PermissionCategoryLabel[]> =>
-    apiClient.get<DataEnvelope>('/roles/permission-categories').then((r) => 
+    apiClient.get<ApiResponse<unknown>>('/roles/permission-categories').then((r) => 
       validateResponse(z.array(PermissionCategoryLabelSchema), r.data, 'GET /roles/permission-categories')
     ),
 };

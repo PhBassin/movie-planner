@@ -1,4 +1,4 @@
-import { SETTINGS_TABS, type SettingsTabId } from './tabs';
+import { SETTINGS_TABS, type SettingsTabId } from './tabs.js';
 
 interface SettingsTabsProps {
   activeTab: SettingsTabId;

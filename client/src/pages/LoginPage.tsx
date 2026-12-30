@@ -1,7 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { AuthContext, type User } from '../contexts/AuthContext';
-import type { ApiResponse } from '../types';
+import { AuthContext, type User } from '../contexts/AuthContext.js';
+import type { ApiResponse } from '../types/index.js';
 import apiClient from '../api/client';
 import { NO_SESSION } from '../api/auth';
 

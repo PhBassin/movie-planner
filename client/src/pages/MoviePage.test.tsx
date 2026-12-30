@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import MoviePage from './MoviePage';
 import * as clientApi from '../api/client';
-import type { MovieWithShowtimes } from '../types';
+import type { MovieWithShowtimes } from '../types/index.js';
 
 vi.mock('../api/client', () => ({
   getMovieById: vi.fn(),
