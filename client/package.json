@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest",
     "test:run": "vitest run",
     "preview": "vite preview"
@@ -40,7 +40,7 @@
     "tailwindcss": "^4.1.18",
     "typescript": "~7.0.2",
     "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.5",
+    "vite": "^8.4.6",
     "vitest": "^5.0.5"
   }
 }
