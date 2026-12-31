@@ -77,7 +77,9 @@ describe('Sticky Elements Stickiness', () => {
     expect(stickySection).toBeInTheDocument();
     expect(stickySection).toHaveClass('sticky');
     expect(stickySection).toHaveClass('z-40');
-    expect(stickySection).toHaveStyle({ top: 'var(--layout-header-offset, 64px)' });
+    // jsdom >= 31 resolves var() fallbacks in computed styles, so the raw
+    // `var(--layout-header-offset, 64px)` is reported as its fallback value.
+    expect(stickySection).toHaveStyle({ top: '64px' });
   });
 
   it('TheaterPage date selector should be sticky with offset', async () => {
@@ -92,6 +94,7 @@ describe('Sticky Elements Stickiness', () => {
     expect(dateSelectorContainer).toBeInTheDocument();
     expect(dateSelectorContainer).toHaveClass('sticky');
     expect(dateSelectorContainer).toHaveClass('z-40');
-    expect(dateSelectorContainer).toHaveStyle({ top: 'var(--layout-header-offset, 64px)' });
+    // jsdom >= 31 resolves var() fallbacks in computed styles (see above).
+    expect(dateSelectorContainer).toHaveStyle({ top: '64px' });
   });
 });
