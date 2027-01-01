@@ -79,7 +79,7 @@ describe('BillingPage (admin tariff publication)', () => {
 
     renderWithAuth();
 
-    expect(await screen.findByTestId('billing-error')).toBeInTheDocument();
+    expect(await screen.findByTestId('billing-read-error')).toBeInTheDocument();
     expect(screen.queryByTestId('billing-current')).not.toBeInTheDocument();
     expect(screen.queryByTestId('billing-no-offer')).not.toBeInTheDocument();
   });
@@ -112,7 +112,7 @@ describe('BillingPage (admin tariff publication)', () => {
     await userEvent.type(screen.getByTestId('billing-currency-input'), 'EUR');
     await userEvent.click(screen.getByTestId('billing-publish-button'));
 
-    expect(await screen.findByTestId('billing-error')).toHaveTextContent('Amount must be a positive number');
+    expect(await screen.findByTestId('billing-publish-error')).toHaveTextContent('Amount must be a positive number');
     // The previously published version stays on screen.
     expect(screen.getByTestId('billing-current-version')).toHaveTextContent('7');
   });
@@ -127,12 +127,26 @@ describe('BillingPage (admin tariff publication)', () => {
     expect(tariffsApi.getAdminTariff).not.toHaveBeenCalled();
   });
 
+  it('keeps read and publish errors distinct when both fail simultaneously', async () => {
+    vi.mocked(tariffsApi.getAdminTariff).mockRejectedValue(new Error('Read failed'));
+    vi.mocked(tariffsApi.publishTariff).mockRejectedValue(new Error('Amount must be a positive number'));
+    renderWithAuth();
+
+    expect(await screen.findByTestId('billing-read-error')).toHaveTextContent('Read failed');
+    await userEvent.type(screen.getByTestId('billing-amount-input'), '0');
+    await userEvent.type(screen.getByTestId('billing-currency-input'), 'EUR');
+    await userEvent.click(screen.getByTestId('billing-publish-button'));
+
+    expect(await screen.findByTestId('billing-publish-error')).toHaveTextContent('Amount must be a positive number');
+    expect(screen.getByTestId('billing-read-error')).toHaveTextContent('Read failed');
+  });
+
   it('clears an earlier read error after a successful publication', async () => {
     vi.mocked(tariffsApi.getAdminTariff).mockRejectedValue(new Error('Read failed'));
     vi.mocked(tariffsApi.publishTariff).mockResolvedValue(makeTariff({ id: 8 }));
     renderWithAuth();
 
-    expect(await screen.findByTestId('billing-error')).toHaveTextContent('Read failed');
+    expect(await screen.findByTestId('billing-read-error')).toHaveTextContent('Read failed');
     await userEvent.type(screen.getByTestId('billing-amount-input'), '6.50');
     await userEvent.type(screen.getByTestId('billing-currency-input'), 'EUR');
     await userEvent.click(screen.getByTestId('billing-publish-button'));
@@ -140,7 +154,8 @@ describe('BillingPage (admin tariff publication)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('billing-current-version')).toHaveTextContent('8');
     });
-    expect(screen.queryByTestId('billing-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('billing-read-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('billing-publish-error')).not.toBeInTheDocument();
   });
 
   it('hides the publication form without billing:publish', async () => {

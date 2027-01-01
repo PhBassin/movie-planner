@@ -90,7 +90,7 @@ const BillingPage: React.FC = () => {
 
         <div className="p-6 space-y-6">
           {error && (
-            <div data-testid="billing-error" className="bg-red-50 border border-red-200 text-red-700 rounded-md p-4 text-sm">
+            <div data-testid="billing-read-error" className="bg-red-50 border border-red-200 text-red-700 rounded-md p-4 text-sm">
               {error}
             </div>
           )}
@@ -147,7 +147,7 @@ const BillingPage: React.FC = () => {
             >
               <h3 className="text-sm font-semibold text-gray-500 uppercase">Publish a new monthly price</h3>
               {publishError && (
-                <div data-testid="billing-error" className="bg-red-50 border border-red-200 text-red-700 rounded-md p-3 text-sm">
+                <div data-testid="billing-publish-error" className="bg-red-50 border border-red-200 text-red-700 rounded-md p-3 text-sm">
                   {publishError}
                 </div>
               )}
