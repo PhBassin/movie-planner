@@ -115,6 +115,7 @@ describe('System Queries', () => {
             { version: '008_member_admin_permissions.sql' },
             { version: '009_scrape_report_claimed_at.sql' },
             { version: '010_selection_entitlement.sql' },
+            { version: '011_tariff_versions.sql' },
           ],
         }),
       } as unknown as DB;
@@ -149,6 +150,7 @@ describe('System Queries', () => {
         { version: '008_member_admin_permissions.sql', status: 'pending' },
         { version: '009_scrape_report_claimed_at.sql', status: 'pending' },
         { version: '010_selection_entitlement.sql', status: 'pending' },
+        { version: '011_tariff_versions.sql', status: 'pending' },
       ]);
     });
 
@@ -187,6 +189,7 @@ describe('System Queries', () => {
         { version: '008_member_admin_permissions.sql', status: 'pending' },
         { version: '009_scrape_report_claimed_at.sql', status: 'pending' },
         { version: '010_selection_entitlement.sql', status: 'pending' },
+        { version: '011_tariff_versions.sql', status: 'pending' },
       ]);
     });
   });

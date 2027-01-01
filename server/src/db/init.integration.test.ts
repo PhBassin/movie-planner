@@ -241,11 +241,12 @@ describe.runIf(Boolean(TEST_URL))(
 
     it('seeds the canonical permission set', async () => {
       const result = await db.query<{ count: string }>(`SELECT COUNT(*) as count FROM permissions`);
-      expect(parseStrictInt(result.rows[0].count)).toBe(34);
+      expect(parseStrictInt(result.rows[0].count)).toBe(40);
 
       for (const name of [
         'users:read', 'theaters:read', 'roles:read', 'roles:list',
         'scraper:schedules:list', 'ratelimits:audit',
+        'members:list', 'billing:read', 'billing:publish',
       ]) {
         const perm = await db.query(`SELECT 1 FROM permissions WHERE name = $1`, [name]);
         expect(perm.rows, `missing permission ${name}`).toHaveLength(1);
@@ -259,7 +260,7 @@ describe.runIf(Boolean(TEST_URL))(
         JOIN roles r ON r.id = rp.role_id
         WHERE r.name = 'admin'
       `);
-      expect(parseStrictInt(result.rows[0].count)).toBe(34);
+      expect(parseStrictInt(result.rows[0].count)).toBe(40);
     });
 
     it('grants the operator role the expected scoped permissions', async () => {
@@ -288,7 +289,7 @@ describe.runIf(Boolean(TEST_URL))(
       expect(rl.rows).toHaveLength(1);
 
       const labels = await db.query<{ count: string }>(`SELECT COUNT(*) as count FROM permission_category_labels`);
-      expect(parseStrictInt(labels.rows[0].count)).toBe(9);
+      expect(parseStrictInt(labels.rows[0].count)).toBe(11);
     });
 
     it('seeds the default weekly scrape schedule', async () => {
@@ -312,8 +313,8 @@ describe.runIf(Boolean(TEST_URL))(
        // rate-limit arm), 004 (password-reset rate-limit arms), 005
        // (auth-email-token uniqueness), 006 (member selections), 007
        // (theater submissions), 008 (member admin permissions), 009
-       // (scrape report claimed_at), and 010 (selection entitlement) — all
-       // idempotent over the baseline.
+       // (scrape report claimed_at), 010 (selection entitlement), and 011
+       // (final tariff versions) — all idempotent over the baseline.
       expect(result.rows.map((r) => r.version)).toEqual([
         '001_scrape_jobs_queue.sql',
         '002_auth_email_tokens.sql',
@@ -325,6 +326,7 @@ describe.runIf(Boolean(TEST_URL))(
         '008_member_admin_permissions.sql',
         '009_scrape_report_claimed_at.sql',
         '010_selection_entitlement.sql',
+        '011_tariff_versions.sql',
       ]);
 
       // The queue table is present (created by the baseline; the migration is
