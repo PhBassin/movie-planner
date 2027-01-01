@@ -7,7 +7,9 @@ import { readFile } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { runMigrations } from '../db/migrations.js';
-import type { DB, TransactionClient } from '../db/index.js';
+import { getPermissionNamesByRoleId } from '../db/role-queries.js';
+import type { DB } from '../db/index.js';
+import { makeDb, urlForDb } from '../test-utils/pg-test-db.js';
 import {
   listFakeBillingPublications,
   resetFakeBillingProvider,
@@ -25,30 +27,6 @@ const TEST_DB_NAME = 'movie_planner_tariff_routes_test';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const INIT_SQL_PATH = join(__dirname, '../../../docker/init.sql');
-
-function urlForDb(url: string, dbName: string): string {
-  return url.replace(/\/[^/]*$/, `/${dbName}`);
-}
-
-function makeDb(pool: pg.Pool): DB {
-  return {
-    query: (text: string, params?: unknown[]) => pool.query(text, params),
-    transaction: async <T>(fn: (client: TransactionClient) => Promise<T>): Promise<T> => {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const result = await fn(client);
-        await client.query('COMMIT');
-        return result;
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
-  } as unknown as DB;
-}
 
 function makeApp(db: DB, tariffBarrier?: express.RequestHandler): express.Application {
   const app = express();
@@ -79,10 +57,13 @@ function startBarrier(expectedArrivals: number): express.RequestHandler {
   };
 }
 
-interface TestAdmin {
+type SystemRoleName = 'admin' | 'operator' | 'member';
+
+interface TestActor {
   id: number;
   username: string;
   token: string;
+  permissions: string[];
 }
 
 describe.runIf(Boolean(TEST_URL))('Tariff routes (Supertest + PostgreSQL)', () => {
@@ -90,27 +71,42 @@ describe.runIf(Boolean(TEST_URL))('Tariff routes (Supertest + PostgreSQL)', () =
   let pool: pg.Pool;
   let db: DB;
   let app: express.Application;
-  let adminSeq = 0;
+  let actorSeq = 0;
 
-  async function createAdmin(): Promise<TestAdmin> {
-    adminSeq += 1;
-    const username = `tariff-route-admin-${adminSeq}`;
+  async function createActor(roleName: SystemRoleName): Promise<TestActor> {
+    actorSeq += 1;
+    const username = `tariff-route-${roleName}-${actorSeq}`;
+    const roleResult = await pool.query<{ id: number; name: string; is_system: boolean }>(
+      'SELECT id, name, is_system FROM roles WHERE name = $1',
+      [roleName],
+    );
+    const role = roleResult.rows[0];
+    if (!role) {
+      throw new Error(`Expected system role "${roleName}" to exist in PostgreSQL`);
+    }
     const result = await pool.query<{ id: number }>(
       `INSERT INTO users (username, password_hash, role_id, status)
-       VALUES ($1, 'x', (SELECT id FROM roles WHERE name = 'admin'), 'active')
+       VALUES ($1, 'x', $2, 'active')
        RETURNING id`,
-      [username],
+      [username, role.id],
     );
     const id = result.rows[0].id;
+    // Build the JWT permissions directly from PostgreSQL role_permissions/permissions,
+    // matching AuthService.mintAccessToken so SQL grants and requirePermission are both exercised.
+    const permissions = await getPermissionNamesByRoleId(db, role.id);
     const token = jwt.sign(
-      { id, username, role_name: 'admin', is_system_role: true, permissions: [] },
+      { id, username, role_name: role.name, is_system_role: role.is_system, permissions },
       process.env.JWT_SECRET!,
       { algorithm: 'HS256', expiresIn: '1h' },
     );
-    return { id, username, token };
+    return { id, username, token, permissions };
   }
 
-  function authorization(actor: TestAdmin): string {
+  function createAdmin(): Promise<TestActor> {
+    return createActor('admin');
+  }
+
+  function authorization(actor: TestActor): string {
     return `Bearer ${actor.token}`;
   }
 
@@ -130,7 +126,7 @@ describe.runIf(Boolean(TEST_URL))('Tariff routes (Supertest + PostgreSQL)', () =
 
   beforeEach(async () => {
     await pool.query('TRUNCATE current_tariff, tariff_versions RESTART IDENTITY CASCADE');
-    await pool.query("DELETE FROM users WHERE username LIKE 'tariff-route-admin-%'");
+    await pool.query("DELETE FROM users WHERE username LIKE 'tariff-route-%'");
     await resetFakeBillingProvider(db);
     vi.stubEnv('BILLING_PROVIDER', 'fake');
   });
@@ -144,6 +140,56 @@ describe.runIf(Boolean(TEST_URL))('Tariff routes (Supertest + PostgreSQL)', () =
     await adminPool?.query(`DROP DATABASE IF EXISTS ${TEST_DB_NAME}`);
     await adminPool?.end();
   }, 60000);
+
+  it('rejects unauthenticated requests on admin read and publication with 401 and writes nothing', async () => {
+    const adminRead = await request(app).get('/api/tariffs/admin');
+    expect(adminRead.status).toBe(401);
+    expect(adminRead.body.success).toBe(false);
+
+    const publish = await request(app)
+      .post('/api/tariffs')
+      .send({ amount: '4.99', currency: 'EUR' });
+    expect(publish.status).toBe(401);
+    expect(publish.body.success).toBe(false);
+
+    const versions = await pool.query('SELECT id FROM tariff_versions');
+    expect(versions.rows).toHaveLength(0);
+    const current = await pool.query('SELECT tariff_version_id FROM current_tariff');
+    expect(current.rows).toHaveLength(0);
+    await expect(listFakeBillingPublications(db)).resolves.toEqual([]);
+  });
+
+  it('rejects operator and member sessions built from PostgreSQL role grants with 403 and writes nothing', async () => {
+    const operator = await createActor('operator');
+    const member = await createActor('member');
+
+    // Confirm real SQL grants were loaded: operator has non-billing grants, member has none.
+    expect(operator.permissions.length).toBeGreaterThan(0);
+    expect(operator.permissions).not.toContain('billing:read');
+    expect(operator.permissions).not.toContain('billing:publish');
+    expect(member.permissions).toEqual([]);
+
+    for (const actor of [operator, member]) {
+      const adminRead = await request(app)
+        .get('/api/tariffs/admin')
+        .set('Authorization', authorization(actor));
+      expect(adminRead.status).toBe(403);
+      expect(adminRead.body).toEqual({ success: false, error: 'Permission denied' });
+
+      const publish = await request(app)
+        .post('/api/tariffs')
+        .set('Authorization', authorization(actor))
+        .send({ amount: '4.99', currency: 'EUR' });
+      expect(publish.status).toBe(403);
+      expect(publish.body).toEqual({ success: false, error: 'Permission denied' });
+    }
+
+    const versions = await pool.query('SELECT id FROM tariff_versions');
+    expect(versions.rows).toHaveLength(0);
+    const current = await pool.query('SELECT tariff_version_id FROM current_tariff');
+    expect(current.rows).toHaveLength(0);
+    await expect(listFakeBillingPublications(db)).resolves.toEqual([]);
+  });
 
   it('deletes a publisher without deleting or rewriting tariff provenance', async () => {
     const publisher = await createAdmin();

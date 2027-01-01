@@ -4,7 +4,8 @@ import { readFile } from 'fs/promises';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { runMigrations } from '../db/migrations.js';
-import type { DB, TransactionClient } from '../db/index.js';
+import type { DB } from '../db/index.js';
+import { makeDb, urlForDb } from '../test-utils/pg-test-db.js';
 import {
   listFakeBillingPublications,
   resetFakeBillingProvider,
@@ -21,30 +22,6 @@ const TEST_DB_NAME = 'movie_planner_tariff_test';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const INIT_SQL_PATH = join(__dirname, '../../../docker/init.sql');
-
-function urlForDb(url: string, dbName: string): string {
-  return url.replace(/\/[^/]*$/, `/${dbName}`);
-}
-
-function makeDb(pool: pg.Pool): DB {
-  return {
-    query: (text: string, params?: unknown[]) => pool.query(text, params),
-    transaction: async <T>(fn: (client: TransactionClient) => Promise<T>): Promise<T> => {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const result = await fn(client);
-        await client.query('COMMIT');
-        return result;
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
-  } as unknown as DB;
-}
 
 describe.runIf(Boolean(TEST_URL))('Tariff publication (PostgreSQL)', () => {
   let adminPool: pg.Pool;
