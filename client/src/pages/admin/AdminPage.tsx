@@ -1,18 +1,19 @@
 import React, { useContext, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import TheatersPage from './TheatersPage';
-import SettingsPage from './SettingsPage';
-import UsersPage from './UsersPage';
-import MembersPage from './MembersPage';
-import SystemPage from './SystemPage';
-import ReportsPage from '../ReportsPage';
-import RoleManagementPage from '../../components/admin/RoleManagementPage';
-import SchedulesPage from './SchedulesPage';
-import RateLimitsPage from './RateLimitsPage';
-import { AuthContext } from '../../contexts/AuthContext';
-import type { PermissionName } from '../../types/role';
+import TheatersPage from './TheatersPage.js';
+import SettingsPage from './SettingsPage.js';
+import UsersPage from './UsersPage.js';
+import MembersPage from './MembersPage.js';
+import SystemPage from './SystemPage.js';
+import ReportsPage from '../ReportsPage.js';
+import RoleManagementPage from '../../components/admin/RoleManagementPage.js';
+import SchedulesPage from './SchedulesPage.js';
+import RateLimitsPage from './RateLimitsPage.js';
+import BillingPage from './BillingPage.js';
+import { AuthContext } from '../../contexts/AuthContext.js';
+import type { PermissionName } from '../../types/role.js';
 
-type TabId = 'theaters' | 'schedules' | 'rapports' | 'users' | 'members' | 'roles' | 'settings' | 'ratelimits' | 'system';
+type TabId = 'theaters' | 'schedules' | 'rapports' | 'users' | 'members' | 'roles' | 'settings' | 'billing' | 'ratelimits' | 'system';
 
 interface Tab {
   id: TabId;
@@ -96,6 +97,18 @@ const tabs: Tab[] = [
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    // Admin-only tariff publication (issue #98): the tab shows the current
+    // published offer; the form itself needs billing:publish on top.
+    anyPermissions: ['billing:read', 'billing:publish'],
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
       </svg>
     ),
   },
@@ -199,6 +212,7 @@ const AdminPage: React.FC = () => {
         {activeTab === 'members' && <MembersPage />}
         {activeTab === 'roles' && <RoleManagementPage />}
         {activeTab === 'settings' && <SettingsPage />}
+        {activeTab === 'billing' && <BillingPage />}
         {activeTab === 'ratelimits' && <RateLimitsPage />}
         {activeTab === 'system' && <SystemPage />}
       </div>

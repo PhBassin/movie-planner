@@ -235,7 +235,7 @@ describe('AdminPage', () => {
   });
 
   describe('Tab order (admin)', () => {
-    it('should display all 9 tabs in correct order for admin: Theaters, Schedules, Rapports, Users, Members, Roles, Settings, Rate Limits, System', () => {
+    it('should display all 10 tabs in correct order for admin: Theaters, Schedules, Rapports, Users, Members, Roles, Settings, Billing, Rate Limits, System', () => {
       renderWithRouter('/admin');
 
       const tabs = screen.getAllByRole('tab');
@@ -247,8 +247,9 @@ describe('AdminPage', () => {
       expect(tabs[4]).toHaveTextContent('Members');
       expect(tabs[5]).toHaveTextContent('Roles');
       expect(tabs[6]).toHaveTextContent('Settings');
-      expect(tabs[7]).toHaveTextContent('Rate Limits');
-      expect(tabs[8]).toHaveTextContent('System');
+      expect(tabs[7]).toHaveTextContent('Billing');
+      expect(tabs[8]).toHaveTextContent('Rate Limits');
+      expect(tabs[9]).toHaveTextContent('System');
     });
   });
 

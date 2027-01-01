@@ -68,4 +68,8 @@ export const ADMIN_PERMISSIONS: PermissionName[] = [
   'ratelimits:update',
   'ratelimits:reset',
   'ratelimits:audit',
+
+  // Billing permissions (issue #98 — admin-only tariff publication)
+  'billing:read',
+  'billing:publish',
 ];
