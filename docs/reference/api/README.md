@@ -89,6 +89,16 @@ Application settings and white-label configuration.
 
 ---
 
+### [Tariffs](./tariffs.md)
+Admin-published monthly tariff versions and the public current offer.
+
+**Endpoints:**
+- `GET /api/tariffs` - Read the current public offer (or `null`)
+- `GET /api/tariffs/admin` - Read the current offer with provenance (requires `billing:read`)
+- `POST /api/tariffs` - Publish a new immutable monthly version (requires `billing:publish`)
+
+---
+
 ### [Roles](./roles.md)
 Role and permission management.
 

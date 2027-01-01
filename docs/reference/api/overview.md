@@ -12,6 +12,7 @@ Complete reference for the Movie Planner REST API.
 - [Scraper](./scraper.md) - Scraping control endpoints
 - [Reports](./reports.md) - Scrape reports endpoints
 - [Settings](./settings.md) - Settings management
+- [Tariffs](./tariffs.md) - Current offer and Admin tariff publication
 - Users - User management
 - [System](./system.md) - System information
 - [../../getting-started/configuration.md](../../getting-started/configuration.md) - Environment variables
@@ -267,6 +268,9 @@ curl -X POST http://localhost:3000/api/auth/login \
 | [Settings](./settings.md) | `/api/settings/export` | GET | `settings:export` |
 | [Settings](./settings.md) | `/api/settings/import` | POST | `settings:import` |
 | [Settings](./settings.md) | `/api/theme.css` | GET | No |
+| [Tariffs](./tariffs.md) | `/api/tariffs` | GET | No |
+| [Tariffs](./tariffs.md) | `/api/tariffs/admin` | GET | `billing:read` |
+| [Tariffs](./tariffs.md) | `/api/tariffs` | POST | `billing:publish` |
 | Users | `/api/users` | GET | `users:list` |
 | Users | `/api/users/:id` | GET | `users:list` |
 | Users | `/api/users` | POST | `users:create` |
@@ -296,6 +300,7 @@ curl -X POST http://localhost:3000/api/auth/login \
 - [Scraper API](./scraper.md) - Trigger and monitor scraping
 - [Reports API](./reports.md) - View scrape reports
 - [Settings API](./settings.md) - Application settings management
+- [Tariffs API](./tariffs.md) - Current offer and immutable tariff publication
 - Users API - User management (admin only)
 - [System API](./system.md) - System information and health
 

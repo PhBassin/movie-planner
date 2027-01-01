@@ -327,6 +327,107 @@ components:
           enum: [development, production]
           example: production
 
+    # Tariffs (issue #98)
+    TariffPublicView:
+      type: object
+      required: [id, amount, currency, period, published_at]
+      properties:
+        id:
+          type: integer
+          example: 7
+        amount:
+          type: string
+          description: Positive decimal preserved exactly as entered, with at most two fraction digits.
+          pattern: '^(?:[1-9][0-9]*(?:\.[0-9]{1,2})?|0\.(?:0[1-9]|[1-9][0-9]?))$'
+          example: "4.9"
+        currency:
+          type: string
+          description: Assigned uppercase ISO 4217 list-one code (SIX snapshot 2026-09-17).
+          pattern: '^[A-Z]{3}$'
+          example: EUR
+        period:
+          type: string
+          enum: [monthly]
+        published_at:
+          type: string
+          format: date-time
+
+    TariffAdminView:
+      allOf:
+        - $ref: '#/components/schemas/TariffPublicView'
+        - type: object
+          required: [provider_price_ref, published_by, published_by_username]
+          properties:
+            provider_price_ref:
+              type: string
+              example: fake-price-7
+            published_by:
+              type: integer
+              description: Historical publisher id snapshot, not a live user FK.
+              example: 1
+            published_by_username:
+              type: string
+              example: admin
+
+    TariffPublicationRequest:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          description: Positive decimal string only, with no leading zeroes and at most two fraction digits; no arbitrary maximum. Every JSON number, including exponent notation, is rejected to preserve representation and precision.
+          pattern: '^(?:[1-9][0-9]*(?:\.[0-9]{1,2})?|0\.(?:0[1-9]|[1-9][0-9]?))$'
+          example: "4.90"
+        currency:
+          type: string
+          description: Assigned uppercase ISO 4217 list-one code (SIX snapshot 2026-09-17).
+          pattern: '^[A-Z]{3}$'
+          example: EUR
+        period:
+          type: string
+          enum: [monthly]
+          description: Optional; monthly is the only supported period.
+
+    TariffPublicEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          description: Current public offer, or null when no offer exists.
+          oneOf:
+            - $ref: '#/components/schemas/TariffPublicView'
+            - type: object
+              nullable: true
+              enum: [null]
+
+    TariffAdminEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          description: Current Admin offer with provenance, or null when no offer exists.
+          oneOf:
+            - $ref: '#/components/schemas/TariffAdminView'
+            - type: object
+              nullable: true
+              enum: [null]
+
+    TariffPublicationEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/TariffAdminView'
+
     # Error Response
     Error:
       type: object
@@ -383,6 +484,72 @@ security:
   - BearerAuth: []
 
 paths:
+  /tariffs:
+    get:
+      summary: Get Current Public Tariff
+      tags: [Tariffs]
+      security: []
+      description: Returns the single current published version, or null when no offer exists. Client-supplied version ids are never selected.
+      responses:
+        '200':
+          description: Current public offer or null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TariffPublicEnvelope'
+    post:
+      summary: Publish Tariff Version
+      tags: [Tariffs]
+      description: Append an immutable monthly version and make it current (requires `billing:publish`). Identical payloads still create new versions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TariffPublicationRequest'
+      responses:
+        '201':
+          description: New current version with actor/time provenance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TariffPublicationEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '502':
+          description: Billing provider rejected publication; local and fake-provider writes roll back
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Billing is disabled and publication is refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tariffs/admin:
+    get:
+      summary: Get Current Tariff With Provenance
+      tags: [Tariffs]
+      description: Returns the current version and publisher snapshots (requires `billing:read`), or null when no offer exists.
+      responses:
+        '200':
+          description: Current Admin offer or null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TariffAdminEnvelope'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
   /auth/login:
     post:
       summary: User Login
@@ -1170,3 +1337,5 @@ tags:
     description: Role and permission management
   - name: Users
     description: User account management
+  - name: Tariffs
+    description: Monthly premium tariff publication and public offer

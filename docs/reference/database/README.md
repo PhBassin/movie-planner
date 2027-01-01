@@ -11,6 +11,7 @@ Complete database schema documentation for the Movie Planner PostgreSQL database
 ## Table of Contents
 
 - [Overview](#overview)
+- [Billing tariff storage](#billing-tariff-storage)
 - [Tables](#tables)
   - [theaters](#theaters)
   - [movies](#movies)
@@ -32,6 +33,23 @@ The database uses PostgreSQL 15+ with the following design principles:
 - **Composite primary keys** for showtimes (theater + movie + date + time)
 - **Indexes** for optimized query performance
 - **JSONB** for scrape report metadata
+
+### Billing tariff storage
+
+Issue #98 adds four tables, documented column-by-column in the
+[schema reference](./schema.md#tariff_versions):
+
+| Table | Purpose |
+|-------|---------|
+| `tariff_versions` | Append-only immutable monthly prices with exact amount text, assigned ISO 4217 currency and publisher snapshots. |
+| `current_tariff` | Singleton pointer to the one current public version. |
+| `fake_billing_provider_state` | Fake provider sequence, publication lock and test failure control. |
+| `fake_billing_prices` | Fake provider price history sharing the local publication transaction. |
+
+Migration `011_tariff_versions.sql` creates these tables and
+includes the ISO allowlist, exact decimal-string storage and deletion-safe
+publisher snapshots. See [Migration files](#migration-files) and the
+[full migration reference](./migrations.md#tariff-migration-issue-98).
 
 ---
 
@@ -332,12 +350,15 @@ ORDER BY score DESC;
 
 ### Migration Files
 
-Located in `server/src/db/schema.ts` (single-file schema for now).
+Located in [`migrations/`](../../../migrations/) and applied by the runner in
+`server/src/db/migrations.ts`; the consolidated baseline is `docker/init.sql`.
+See the [migration reference](./migrations.md) for the complete policy.
 
-**Migration History:**
-1. **Initial schema** - Core tables (`theaters`, `movies`, `showtimes`, `weekly_programs`, `scrape_reports`)
-2. **Users table** (v2.0.0) - Authentication support
-3. **Trigram indexes** - Fuzzy movie search
+**Tariff migration (issue #98):**
+1. **011** - Four tariff/fake-provider tables and billing permissions, the
+   assigned ISO 4217 list-one allowlist (SIX, 2026-09-17), exact decimal-string
+   `TEXT` amounts without an arbitrary cap, and publisher id/username snapshots
+   without a live user FK.
 
 ### Running Migrations
 

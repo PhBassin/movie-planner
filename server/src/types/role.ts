@@ -46,4 +46,5 @@ export type PermissionName =
   | 'reports:list' | 'reports:view'
   | 'system:info' | 'system:health' | 'system:migrations'
   | 'roles:read' | 'roles:list' | 'roles:create' | 'roles:update' | 'roles:delete'
-  | 'ratelimits:read' | 'ratelimits:update' | 'ratelimits:reset' | 'ratelimits:audit';
+  | 'ratelimits:read' | 'ratelimits:update' | 'ratelimits:reset' | 'ratelimits:audit'
+  | 'billing:read' | 'billing:publish';

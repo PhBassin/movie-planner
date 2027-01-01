@@ -22,6 +22,10 @@ The database uses **PostgreSQL 15** with the following tables:
 - **app_settings** - White-label branding configuration
 - **rate_limit_configs** - Singleton HTTP rate-limit configuration
 - **auth_email_tokens** - Hashed, purpose-scoped verification/reset tokens
+- **tariff_versions** - Append-only Admin-published monthly price versions
+- **current_tariff** - Singleton pointer to the current tariff version
+- **fake_billing_provider_state** - PostgreSQL-backed fake provider state and failure control
+- **fake_billing_prices** - Fake provider's transactional price history
 - **schema_migrations** - Migration tracking system
 
 ## Table Definitions
@@ -640,6 +644,73 @@ reset. Raw tokens are never stored.
 
 ---
 
+### tariff_versions
+
+Append-only immutable monthly price versions introduced by migration
+`011_tariff_versions.sql`. Publication only INSERTs rows; no application path
+UPDATEs or DELETEs them. Republishing an identical payload creates a new row.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `SERIAL` | PRIMARY KEY | Immutable version identifier. |
+| `amount` | `TEXT` | NOT NULL, positive decimal CHECK | Required decimal string preserved exactly as entered, at most two fraction digits and no arbitrary maximum; JSON numbers are rejected by the API. |
+| `currency` | `CHAR(3)` | NOT NULL, `is_iso_4217_currency(currency)` | Assigned ISO 4217 list-one code, snapshot published 2026-09-17. |
+| `period` | `TEXT` | NOT NULL, DEFAULT `monthly`, CHECK `monthly` | The only supported billing period. |
+| `provider_price_ref` | `TEXT` | NOT NULL | Opaque provider price reference returned at publication. |
+| `published_by` | `INTEGER` | NOT NULL, no FK | Historical publisher id snapshot; Staff deletion does not alter history. |
+| `published_by_username` | `TEXT` | NOT NULL | Historical publisher username snapshot. |
+| `published_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Publication time. |
+
+Retired rows remain available for continuous-renewal references in #99/#101,
+but clients cannot select them for a new subscription.
+
+---
+
+### current_tariff
+
+Singleton **current version** pointer, also introduced by migration 011.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `INTEGER` | PRIMARY KEY, DEFAULT `1`, CHECK `id = 1` | Singleton key; at most one pointer row exists. |
+| `tariff_version_id` | `INTEGER` | NOT NULL, FK → `tariff_versions(id)` | The single currently published version. |
+
+The public offer, Admin read and future checkout all read this pointer. The
+provider write, version insert and pointer flip share one transaction, so a
+failure leaves the previous pointer and both histories coherent.
+
+---
+
+### fake_billing_provider_state
+
+Singleton state for the PostgreSQL-backed `FakeBillingProvider` (migration 011,
+ADR 0011 §1.4).
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `INTEGER` | PRIMARY KEY, DEFAULT `1`, CHECK `id = 1` | Singleton key; its locked row serializes fake publications. |
+| `next_ref` | `INTEGER` | NOT NULL, DEFAULT `1`, CHECK `next_ref > 0` | Next deterministic `fake-price-*` sequence value. |
+| `fail_publish` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Persistent test/e2e failure control. |
+
+---
+
+### fake_billing_prices
+
+Provider-side price history for `FakeBillingProvider` (migration 011). It uses
+the same transaction client as the local publication, so a local rollback also
+rolls back this history.
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | `SERIAL` | PRIMARY KEY | Fake provider row identifier. |
+| `provider_price_ref` | `TEXT` | NOT NULL, UNIQUE | Deterministic opaque price reference. |
+| `amount` | `TEXT` | NOT NULL, positive decimal CHECK | Exact validated amount text; same rules as `tariff_versions`. |
+| `currency` | `CHAR(3)` | NOT NULL, `is_iso_4217_currency(currency)` | Assigned ISO 4217 code; same dated list as the local version. |
+| `period` | `TEXT` | NOT NULL, CHECK `monthly` | Monthly only. |
+| `published_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `NOW()` | Fake provider publication time. |
+
+---
+
 ### schema_migrations
 
 Tracks applied database migrations (managed automatically).
@@ -697,6 +768,7 @@ roles (1) ──< role_permissions (N) ──> permissions (N)
 
 users (1) ──< app_settings.updated_by (1)
 users (1) ──< auth_email_tokens (N)
+tariff_versions (1) ──< current_tariff (1)
 ```
 
 ### Foreign Key Details
@@ -712,6 +784,10 @@ users (1) ──< auth_email_tokens (N)
 | role_permissions | `permission_id` | permissions | `id` | CASCADE |
 | app_settings | `updated_by` | users | `id` | (none) |
 | auth_email_tokens | `user_id` | users | `id` | CASCADE |
+| current_tariff | `tariff_version_id` | tariff_versions | `id` | (none) |
+
+`tariff_versions.published_by` is deliberately **not** a foreign key: it is an
+actor id snapshot, retained after publisher deletion together with the username.
 
 **Cascade Behavior:**
 

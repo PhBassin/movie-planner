@@ -98,7 +98,12 @@ INSERT INTO permissions (name, description, category) VALUES
   ('ratelimits:read',            'View rate limit configurations',          'security'),
   ('ratelimits:update',          'Update rate limit configurations',        'security'),
   ('ratelimits:reset',           'Reset rate limit configurations',         'security'),
-  ('ratelimits:audit',           'View rate limit change audit log',        'security');
+  ('ratelimits:audit',           'View rate limit change audit log',        'security'),
+  -- Billing (issue #98): Admin-only tariff publication surface. NOT granted
+  -- to the operator role below — publishing prices is an Admin act with
+  -- provenance (ADR 0007 / ADR 0011), not an operational task.
+  ('billing:read',               'View the current published tariff and its provenance', 'billing'),
+  ('billing:publish',            'Publish a new monthly tariff version',     'billing');
 
 -- Operator role: scraping, theater management, schedules, reports, read-only user/theater views.
 INSERT INTO role_permissions (role_id, permission_id)
@@ -296,7 +301,8 @@ INSERT INTO permission_category_labels (category_key, label_en, label_fr) VALUES
   ('settings', 'Settings',  'Paramètres'),
   ('reports',  'Reports',   'Rapports'),
   ('system',   'System',    'Système'),
-  ('security', 'Security',  'Sécurité')
+  ('security', 'Security',  'Sécurité'),
+  ('billing',  'Billing',   'Facturation')
 ON CONFLICT (category_key) DO NOTHING;
 
 -- ============================================================================
@@ -340,6 +346,82 @@ CREATE TABLE subscriptions (
 
 CREATE UNIQUE INDEX uq_subscriptions_open_per_member
   ON subscriptions(member_id) WHERE status <> 'ended';
+
+-- Assigned ISO 4217 alphabetic codes, list one published 2026-09-17.
+-- Source: SIX, the official ISO 4217 Maintenance Agency:
+-- https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml
+-- Keep in sync with server/src/billing/iso-4217.ts and migration 011.
+CREATE FUNCTION is_iso_4217_currency(code TEXT)
+RETURNS BOOLEAN LANGUAGE sql IMMUTABLE STRICT AS $$
+  SELECT code IN (
+    'AED', 'AFN', 'ALL', 'AMD', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM', 'BBD', 'BDT',
+    'BHD', 'BIF', 'BMD', 'BND', 'BOB', 'BOV', 'BRL', 'BSD', 'BTN', 'BWP', 'BYN', 'BZD',
+    'CAD', 'CDF', 'CHE', 'CHF', 'CHW', 'CLF', 'CLP', 'CNY', 'COP', 'COU', 'CRC', 'CUP',
+    'CVE', 'CZK', 'DJF', 'DKK', 'DOP', 'DZD', 'EGP', 'ERN', 'ETB', 'EUR', 'FJD', 'FKP',
+    'GBP', 'GEL', 'GHS', 'GIP', 'GMD', 'GNF', 'GTQ', 'GYD', 'HKD', 'HNL', 'HTG', 'HUF',
+    'IDR', 'ILS', 'INR', 'IQD', 'IRR', 'ISK', 'JMD', 'JOD', 'JPY', 'KES', 'KGS', 'KHR',
+    'KMF', 'KPW', 'KRW', 'KWD', 'KYD', 'KZT', 'LAK', 'LBP', 'LKR', 'LRD', 'LSL', 'LYD',
+    'MAD', 'MDL', 'MGA', 'MKD', 'MMK', 'MNT', 'MOP', 'MRU', 'MUR', 'MVR', 'MWK', 'MXN',
+    'MXV', 'MYR', 'MZN', 'NAD', 'NGN', 'NIO', 'NOK', 'NPR', 'NZD', 'OMR', 'PAB', 'PEN',
+    'PGK', 'PHP', 'PKR', 'PLN', 'PYG', 'QAR', 'RON', 'RSD', 'RUB', 'RWF', 'SAR', 'SBD',
+    'SCR', 'SDG', 'SEK', 'SGD', 'SHP', 'SLE', 'SOS', 'SRD', 'SSP', 'STN', 'SVC', 'SYP',
+    'SZL', 'THB', 'TJS', 'TMT', 'TND', 'TOP', 'TRY', 'TTD', 'TWD', 'TZS', 'UAH', 'UGX',
+    'USD', 'USN', 'UYI', 'UYU', 'UYW', 'UZS', 'VED', 'VES', 'VND', 'VUV', 'WST', 'XAD',
+    'XAF', 'XAG', 'XAU', 'XBA', 'XBB', 'XBC', 'XBD', 'XCD', 'XCG', 'XDR', 'XOF', 'XPD',
+    'XPF', 'XPT', 'XSU', 'XTS', 'XUA', 'XXX', 'YER', 'ZAR', 'ZMW', 'ZWG'
+  )
+$$;
+
+-- Tariff versions (issue #98, ADR 0011): immutable, Admin-published monthly
+-- prices, append-only, retained forever (continuous renewals reference
+-- retired versions). `current_tariff` is the single current-version pointer;
+-- a publication inserts the row and flips the pointer in one transaction,
+-- so concurrent publications serialize on the pointer row and a failed one
+-- rolls back. `published_by` and `published_by_username` are historical
+-- snapshots without a live user FK, so Staff deletion preserves provenance.
+CREATE TABLE tariff_versions (
+  id SERIAL PRIMARY KEY,
+  amount TEXT NOT NULL CHECK (
+    amount ~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
+    AND amount <> '0'
+    AND amount !~ '^0\.0+$'
+  ),
+  currency CHAR(3) NOT NULL CHECK (is_iso_4217_currency(currency)),
+  period TEXT NOT NULL DEFAULT 'monthly' CHECK (period = 'monthly'),
+  provider_price_ref TEXT NOT NULL,
+  published_by INTEGER NOT NULL,
+  published_by_username TEXT NOT NULL,
+  published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE current_tariff (
+  id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  tariff_version_id INTEGER NOT NULL REFERENCES tariff_versions(id)
+);
+
+-- PostgreSQL-backed FakeBillingProvider state (ADR 0011 §1.4). The singleton
+-- row serializes fake publications; fail_publish is a persistent test/e2e
+-- control, so a rolled-back publication cannot accidentally consume it.
+CREATE TABLE fake_billing_provider_state (
+  id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  next_ref INTEGER NOT NULL DEFAULT 1 CHECK (next_ref > 0),
+  fail_publish BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+INSERT INTO fake_billing_provider_state (id) VALUES (1);
+
+CREATE TABLE fake_billing_prices (
+  id SERIAL PRIMARY KEY,
+  provider_price_ref TEXT NOT NULL UNIQUE,
+  amount TEXT NOT NULL CHECK (
+    amount ~ '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
+    AND amount <> '0'
+    AND amount !~ '^0\.0+$'
+  ),
+  currency CHAR(3) NOT NULL CHECK (is_iso_4217_currency(currency)),
+  period TEXT NOT NULL CHECK (period = 'monthly'),
+  published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE movies (
   id INTEGER PRIMARY KEY,
