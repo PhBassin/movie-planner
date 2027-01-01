@@ -338,6 +338,7 @@ components:
         amount:
           type: string
           description: Positive decimal preserved exactly as entered, with at most two fraction digits.
+          pattern: '^(?:[1-9][0-9]*(?:\.[0-9]{1,2})?|0\.(?:0[1-9]|[1-9][0-9]?))$'
           example: "4.9"
         currency:
           type: string
@@ -375,7 +376,7 @@ components:
         amount:
           type: string
           description: Positive decimal string only, with no leading zeroes and at most two fraction digits; no arbitrary maximum. Every JSON number, including exponent notation, is rejected to preserve representation and precision.
-          pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$'
+          pattern: '^(?:[1-9][0-9]*(?:\.[0-9]{1,2})?|0\.(?:0[1-9]|[1-9][0-9]?))$'
           example: "4.90"
         currency:
           type: string
@@ -1336,3 +1337,5 @@ tags:
     description: Role and permission management
   - name: Users
     description: User account management
+  - name: Tariffs
+    description: Monthly premium tariff publication and public offer
