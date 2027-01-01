@@ -13,9 +13,11 @@ first startup and by the host-side `npm run server:db:init` path.
 
 The historical numbered migrations were folded into the baseline and removed;
 new forward migrations now live here after the baseline. The current sequence
-starts at `001` and includes the queue, auth-email-token, verification rate-limit,
-password-reset rate-limit, auth-email-token uniqueness, member selection, and
-theater submission changes.
+starts at `001` and includes the queue, auth-email-token, rate-limit, member
+selection, theater submission, selection entitlement, and tariff changes.
+Migration `011` covers version publication, the dated ISO 4217 allowlist, exact
+decimal-string amounts and publisher snapshots; see the
+[database migration reference](../docs/reference/database/migrations.md#tariff-migration-issue-98).
 
 ## Creating a migration
 

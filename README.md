@@ -47,6 +47,10 @@ containerized with Docker.
   tokens, session revocation, and a confirmation email.
 - **Rate limiting** per endpoint type, dynamically configurable via the admin
   panel.
+- **Admin-published freemium tariffs** — immutable monthly versions with ISO
+  4217 validation, exact amount preservation, actor/time provenance and one
+  atomic public current offer. Checkout is a separate later slice; see the
+  [Tariffs API reference](docs/reference/api/tariffs.md).
 - **Prometheus metrics** at the authenticated `/metrics` endpoint.
 
 ---

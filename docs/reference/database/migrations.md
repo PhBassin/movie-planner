@@ -42,13 +42,32 @@ The application migration runner (`server/src/db/migrations.ts`) applies pending
 
 The `migrations/` directory contains only forward changes — the historical
 numbered migrations were folded into the baseline. The current sequence runs
-through `005_auth_email_token_uniqueness.sql`; future schema changes continue
-from the next free number.
+through `011_tariff_versions.sql`; future schema changes continue from 012.
 
 The first forward migration, `001_scrape_jobs_queue.sql`, adds the
 Postgres-backed `scrape_jobs` queue and its `enqueued_at` index. It is safe to
 run against the fresh baseline because both the table and index creation are
 idempotent.
+
+### Tariff migration (issue #98)
+
+`011_tariff_versions.sql` introduces tariff versioning as a single migration.
+It creates `tariff_versions`, `current_tariff`, `fake_billing_provider_state`
+and `fake_billing_prices`, plus the `billing:read` / `billing:publish`
+permissions and Admin grants. The same migration defines:
+
+- the immutable SQL function `is_iso_4217_currency` and the assigned SIX ISO
+  4217 list-one codes (publication 2026-09-17) on both price histories;
+- validated `TEXT` amounts that preserve the required decimal string exactly,
+  without an arbitrary maximum;
+- publisher id/username snapshots without a live user FK, allowing Staff
+  deletion without deleting tariff history.
+
+`docker/init.sql` contains the same schema and seed shape. Migration 011 is
+idempotent over that baseline and when upgrading a pre-tariff database (through
+migration 010). If a disposable local database was initialized from an early
+pre-merge draft of issue #98, drop and recreate it from the baseline rather
+than applying migration 011 in place.
 
 ### Adding a migration
 
