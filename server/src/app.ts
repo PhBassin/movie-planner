@@ -26,6 +26,7 @@ import scraperSchedulesRouter from './routes/scraper-schedules.js';
 import reportsRouter from './routes/reports.js';
 import authRouter from './routes/auth.js';
 import settingsRouter from './routes/settings.js';
+import tariffsRouter from './routes/tariffs.js';
 import usersRouter from './routes/users.js';
 import membersRouter from './routes/members.js';
 import meRouter from './routes/me.js';
@@ -154,6 +155,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/scraper', scraperSchedulesRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/tariffs', tariffsRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/members', membersRouter);
   app.use('/api/me/selection', selectionRouter);
